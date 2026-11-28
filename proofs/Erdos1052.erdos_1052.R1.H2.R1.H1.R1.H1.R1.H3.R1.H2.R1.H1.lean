@@ -19,71 +19,49 @@ the kernel with a repeated-squaring function pw, proved correct below (pw_spec).
 
 namespace OMA.Helpers
 
-/-- Modular exponentiation by repeated squaring, with a fuel argument for structural recursion:
-`pw m f b e = b ^ e % m` as soon as `e < 2 ^ f`. -/
-def pw (m : ℕ) : ℕ → ℕ → ℕ → ℕ
-  | 0, _, _ => 1 % m
-  | f + 1, b, e =>
-    if e = 0 then 1 % m
-    else if e % 2 = 1 then pw m f (b * b % m) (e / 2) * b % m
-    else pw m f (b * b % m) (e / 2)
+/- Modular exponentiation uses Lean’s binary recursion principle. -/
+private def pw (p b : ℕ) : ℕ → ℕ :=
+  Nat.binaryRec (1 % p) fun flag _ r => (r * r * (if flag then b else 1)) % p
 
-theorem pw_spec (m : ℕ) : ∀ f b e, e < 2 ^ f → pw m f b e = b ^ e % m := by
-  intro f
-  induction f with
-  | zero =>
-    intro b e he
-    have : e = 0 := by simpa using he
-    subst this
-    simp [pw]
-  | succ f ih =>
-    intro b e he
-    have he2 : e / 2 < 2 ^ f := by rw [pow_succ] at he; omega
-    have key := ih (b * b % m) (e / 2) he2
-    have hpow : (b * b % m) ^ (e / 2) % m = b ^ (2 * (e / 2)) % m := by
-      rw [← Nat.pow_mod, pow_mul, sq]
-    by_cases h0 : e = 0
-    · subst h0
-      simp [pw]
-    · by_cases h1 : e % 2 = 1
-      · have hsplit : e = 2 * (e / 2) + 1 := by omega
-        simp only [pw, h0, h1, if_false, if_true, key, hpow]
-        conv_rhs => rw [hsplit, pow_succ]
-        rw [Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
-      · have hsplit : e = 2 * (e / 2) := by omega
-        simp only [pw, h0, h1, if_false, key, hpow]
-        rw [← hsplit]
+private theorem pw_spec (p b e : ℕ) : pw p b e = b ^ e % p := by
+  induction e using Nat.binaryRec with
+  | zero => simp [pw]
+  | bit flag e ih =>
+    unfold pw
+    rw [Nat.binaryRec_eq _ _ (Or.inl (by simp))]
+    change (pw p b e * pw p b e * _) % p = _
+    rw [ih]
+    have hr : b ^ e % p ≡ b ^ e [MOD p] := by simp [Nat.ModEq]
+    exact ((hr.mul hr).mul (Nat.ModEq.refl _)).trans (by
+      cases flag <;> simp [Nat.ModEq, Nat.bit, two_mul, pow_add, mul_assoc])
 
 /-- A Lucas certificate: `p - 1` is the product of the list `L`, `a` has order dividing `p - 1`,
 and `a ^ ((p - 1) / q) ≠ 1` for every `q` in `L`. All computations are modulo `p`. -/
 def cert (p a : ℕ) (L : List ℕ) : Bool :=
-  decide (1 < p) && (p - 1 == L.prod) && (pw p p a (p - 1) == 1) &&
-    L.all (fun q => pw p p a ((p - 1) / q) != 1)
+  decide (1 < p) && (p - 1 == L.prod) && (pw p a (p - 1) == 1) &&
+    L.all (fun q => pw p a ((p - 1) / q) != 1)
 
 theorem prime_of_cert (p a : ℕ) (L : List ℕ) (hc : cert p a L = true)
     (hL : ∀ q ∈ L, q.Prime) : p.Prime := by
   simp only [cert, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true,
     bne_iff_ne, ne_eq] at hc
   obtain ⟨⟨⟨hp, hprod⟩, hfull⟩, hall⟩ := hc
-  have hfuel : ∀ e, e ≤ p - 1 → pw p p a e = a ^ e % p := fun e he =>
-    pw_spec p p a e (lt_of_le_of_lt he (lt_of_lt_of_le (by omega) p.lt_two_pow_self.le))
   have hcast : ∀ e, (a : ZMod p) ^ e = ((a ^ e % p : ℕ) : ZMod p) := by
     intro e
     rw [ZMod.natCast_mod, Nat.cast_pow]
   refine lucas_primality p (a : ZMod p) ?_ ?_
-  · rw [hcast, ← hfuel _ le_rfl, hfull, Nat.cast_one]
+  · rw [hcast, ← pw_spec, hfull, Nat.cast_one]
   · intro q hq hqd h
     rw [hprod] at hqd
     obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hqd
     have hqx' : q = x := (Nat.prime_dvd_prime_iff_eq hq (hL x hx)).mp hqx
     subst hqx'
     have h1 := hall q hx
-    have hle : (p - 1) / q ≤ p - 1 := Nat.div_le_self _ _
-    rw [hcast, ← hfuel _ hle] at h
-    have hlt : pw p p a ((p - 1) / q) < p := by
-      rw [hfuel _ hle]
+    rw [hcast, ← pw_spec] at h
+    have hlt : pw p a ((p - 1) / q) < p := by
+      rw [pw_spec]
       exact Nat.mod_lt _ (by omega)
-    have h2 := (ZMod.natCast_eq_natCast_iff' (pw p p a ((p - 1) / q)) 1 p).mp (by rw [h, Nat.cast_one])
+    have h2 := (ZMod.natCast_eq_natCast_iff' (pw p a ((p - 1) / q)) 1 p).mp (by rw [h, Nat.cast_one])
     rw [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hp] at h2
     exact h1 h2
 
@@ -123,6 +101,8 @@ theorem sound (cs : List (ℕ × ℕ × List ℕ)) : ∀ k, chain k cs = true �
     · exact this q (Or.inl hq)
     · exact this q (Or.inr (Or.inr hq))
 
+def Q : ℕ := 1745376548298255875979192507374504750088219827931938208827516973981765722860972555354002702289104895588612885757598083846275425844450388650127389943613904875063115406417706454079369576338460190775339499104522829
+
 def certs : List (ℕ × ℕ × List ℕ) := [
   (55375561, 11, [2, 2, 2, 3, 3, 5, 193, 797]),
   (292010161, 17, [2, 2, 2, 2, 3, 5, 13, 173, 541]),
@@ -157,7 +137,7 @@ def certs : List (ℕ × ℕ × List ℕ) := [
   (68970680968988137598347931772763984981852545863721949540826705746146307928219198256064312676941049562890465273, 3, [2, 2, 2, 29, 43, 59, 39879028822393, 2938403877747137219284354089380826550354938422035201475099792317258946933632118590181850731]),
   (1049302322029657087263636853427239717061483168620014582746869687897650603407478424436347449898616761159136772402905959988275932131, 2, [2, 5, 1521374455475455781, 68970680968988137598347931772763984981852545863721949540826705746146307928219198256064312676941049562890465273]),
   (1608582317417214810130635352535801824283625580080564742616555593796775363039054605362655017772160887748612499490552428161762482617917902416636558184042356827836981572487811361331057, 3, [2, 2, 2, 2, 11, 49103761607, 619078048117961, 286529816279694857749513, 1049302322029657087263636853427239717061483168620014582746869687897650603407478424436347449898616761159136772402905959988275932131]),
-  (1745376548298255875979192507374504750088219827931938208827516973981765722860972555354002702289104895588612885757598083846275425844450388650127389943613904875063115406417706454079369576338460190775339499104522829, 2, [2, 2, 229, 331, 9923, 22303, 55375561, 292010161, 1608582317417214810130635352535801824283625580080564742616555593796775363039054605362655017772160887748612499490552428161762482617917902416636558184042356827836981572487811361331057])]
+  (Q, 2, [2, 2, 229, 331, 9923, 22303, 55375561, 292010161, 1608582317417214810130635352535801824283625580080564742616555593796775363039054605362655017772160887748612499490552428161762482617917902416636558184042356827836981572487811361331057])]
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -167,10 +147,10 @@ theorem kill458 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 
   have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 458 → c ∈ ({3} : Finset ℕ) :=
     OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1.prime_dvd_prime_pow (by norm_num)
   obtain ⟨-, -, -, -, -, -, S7, S8⟩ := OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1.facts hP hK E
-  have hQ : 1745376548298255875979192507374504750088219827931938208827516973981765722860972555354002702289104895588612885757598083846275425844450388650127389943613904875063115406417706454079369576338460190775339499104522829 ∈ P :=
-    S7 1745376548298255875979192507374504750088219827931938208827516973981765722860972555354002702289104895588612885757598083846275425844450388650127389943613904875063115406417706454079369576338460190775339499104522829 (sound certs [] (by decide +kernel) (by simp) _ (by simp [certs])) (by norm_num) (by simp) ⟨190390610, by decide +kernel⟩
-  exact S8 5 (by norm_num) (by norm_num) (by simp) ⟨66460661142039879632752561757292291563438745370811350812195668292348500970518302001421468086094215485020463274649882263664704910906934921966966069814503390729048066145653009318621632410904200436486652038320911034447138, by decide +kernel⟩
-    1745376548298255875979192507374504750088219827931938208827516973981765722860972555354002702289104895588612885757598083846275425844450388650127389943613904875063115406417706454079369576338460190775339499104522829 hQ ⟨349075309659651175195838501474900950017643965586387641765503394796353144572194511070800540457820979117722577151519616769255085168890077730025477988722780975012623081283541290815873915267692038155067899820904566, by decide +kernel⟩
+  have hPrime : Q.Prime := sound certs [] (by decide +kernel) (by simp) _ (by simp [certs])
+  have hQ : Q ∈ P := S7 Q hPrime (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  exact S8 5 (by norm_num) (by norm_num) (by simp) (by decide +kernel) Q hQ
+    (by decide +kernel)
 
 end OMA.Helpers
 
