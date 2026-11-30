@@ -1,7 +1,7 @@
 import OMAReductions.R_Erdos142_erdos_142_variants_lower_R3
 
 /-!
-# Exact finite progression-free numbers when the largest gap is one below the length
+# Exact finite progression-free numbers from nearby moduli
 
 The interval-cover setup, shifted-modulus lower bound, first-drop lemma, and
 gap bound are from the accompanying finite-interval analysis. Strengthen the
@@ -808,60 +808,65 @@ theorem maxCard_eq_after_gap_one_endpoint {k m : ℕ} (hk : 1 < k) (hm : 2 ≤ m
     have hr := r_mono hk (show B ≤ N by omega)
     omega
 
-/-- When `k-1` is prime, all the bands before `(k-1)^2` have a simple
-closed form. This lemma gives the bands with at least two omissions. -/
-theorem maxCard_eq_band_pred_prime {k m N : ℕ} (hk : 4 ≤ k)
-    (hp : (k-1).Prime) (hm : 2 ≤ m) (hml : m < k-1)
+/-- At least `m` holes are forced once the step-`m` progression appears, as
+long as every step through `m` is coprime to the predecessor modulus and
+`m` is at least the least prime factor of `k`. -/
+theorem maxCard_eq_band_pred_minFac {k m N : ℕ} (hk : 1 < k)
+    (hkm : k.minFac ≤ m) (hml : m < (k-1).minFac)
     (hlo : m*(k-1) < N) (hhi : N ≤ (m+1)*(k-1)) :
     r k N = N-m := by
   let l := k-1
   have hkl : k = l+1 := by dsimp [l]; omega
-  have hpL : l.Prime := hp
+  have hL : 0 < l := by dsimp [l]; omega
+  have hGap : m < l.minFac := hml
+  have hmL : m < l := hGap.trans_le (Nat.minFac_le hL)
+  have hkMin : 2 ≤ k.minFac := (Nat.minFac_prime (by omega : k ≠ 1)).two_le
+  have hm : 2 ≤ m := hkMin.trans hkm
   have hLo : m*l < N := hlo
   have hHi : N ≤ (m+1)*l := hhi
-  have hmL : m < l := hml
-  have hL : 1 < l := by dsimp [l]; omega
-  have hlodd : l % 2 = 1 := hpL.eq_two_or_odd.resolve_left (by dsimp [l]; omega)
-  have hkMin : k.minFac = 2 := by
-    have h2 : 2 ∣ k := Nat.dvd_of_mod_eq_zero (by omega)
-    exact le_antisymm (Nat.minFac_le_of_dvd (by decide) h2)
-      ((Nat.minFac_prime (by omega : k ≠ 1)).two_le)
-  have hGapL : m < l.minFac := by rwa [Nat.Prime.minFac_eq hpL]
   have hB : (m+1)*l+2 = 2*k+(m-1)*l := by
     rw [show m+1 = (m-1)+2 by omega, hkl]
     ring
   apply le_antisymm _ (maxCard_lower_of_shifted_modulus (l := l) (L := 1) (m := m)
-    (by omega) (by omega) (by decide) hL hkl hGapL hHi (by omega))
-  by_cases hm2 : m = 2
-  · subst m
-    rw [← hkMin]
-    apply maxCard_le_sub_minFac_of_first_drop (by omega)
-    rw [hkMin]
-    exact hlo
+    hk (by omega) (by decide) (by omega) hkl hGap hHi (by omega))
+  by_cases hEq : m = k.minFac
+  · rw [hEq]
+    apply maxCard_le_sub_minFac_of_first_drop hk
+    rwa [← hEq]
   · let q := m-1
-    have hq : 2 ≤ q := by dsimp [q]; omega
+    have hq : k.minFac ≤ q := by dsimp [q]; omega
     have hqm : q+1=m := by dsimp [q]; omega
     have hqk : q*k ≤ N := by
       rw [hkl, Nat.mul_add, Nat.mul_one]
-      have hh : m*l = q*l+l := by
-        rw [← hqm, Nat.add_mul, Nat.one_mul]
+      have hh : m*l = q*l+l := by rw [← hqm, Nat.add_mul, Nat.one_mul]
       omega
     have hqc : (q+1).Coprime (k-1) := by
       rw [hqm]
-      exact (Nat.coprime_of_lt_prime (by omega) hml hp).symm
+      exact (Nat.coprime_of_lt_minFac (by omega : m ≠ 0) hml).symm
+    have hqGap : q < (k-1).minFac := by
+      change q < l.minFac
+      omega
     have hnot : r k N ≠ N-q := by
       intro h
-      have hGapQ : q < (k-1).minFac := by
-        change q < l.minFac
-        omega
-      rcases (maxCard_eq_sub_blocks_iff_gap_one (by omega) hq (by omega) hGapQ hqk).mp h with
+      rcases (maxCard_eq_sub_blocks_iff_gap_one hk (hkMin.trans hq) hq hqGap hqk).mp h with
           hlt | ⟨_, hfalse⟩
       · rw [hqm] at hlt
         omega
       · exact hfalse hqc
     have hdiv : q ≤ N/k := (Nat.le_div_iff_mul_le (by omega : 0 < k)).2 hqk
-    have hupper := (maxCard_le_sub_div (by omega : 1 < k) N).trans (Nat.sub_le_sub_left hdiv N)
+    have hupper := (maxCard_le_sub_div hk N).trans (Nat.sub_le_sub_left hdiv N)
     omega
+
+/-- The band theorem for prime predecessor modulus. -/
+theorem maxCard_eq_band_pred_prime {k m N : ℕ} (hk : 4 ≤ k)
+    (hp : (k-1).Prime) (hm : 2 ≤ m) (hml : m < k-1)
+    (hlo : m*(k-1) < N) (hhi : N ≤ (m+1)*(k-1)) :
+    r k N = N-m := by
+  have hodd : (k-1) % 2 = 1 := hp.eq_two_or_odd.resolve_left (by omega)
+  have h2 : 2 ∣ k := Nat.dvd_of_mod_eq_zero (by omega)
+  exact maxCard_eq_band_pred_minFac (by omega)
+    ((Nat.minFac_le_of_dvd (by decide) h2).trans hm)
+    (by rwa [hp.minFac_eq]) hlo hhi
 
 end Erdos142.ShortIntervals
 
@@ -976,3 +981,193 @@ theorem maxCard_eq_pred_prime_square_successors {k : ℕ} (hk : 4 ≤ k)
 end Erdos142.ShortIntervals
 
 #print axioms Erdos142.ShortIntervals.maxCard_eq_pred_prime_square_successors
+
+namespace Erdos142.ShortIntervals
+
+/-- Exact cardinalities through the first non-coprime step for the
+predecessor modulus. Before the first non-coprime step for `k` itself,
+the original disjoint-block upper bound is attained. -/
+theorem maxCard_eq_to_pred_minFac_mul {k N : ℕ} (hk : 1 < k)
+    (hN : N ≤ (k-1).minFac*(k-1)) :
+    r k N =
+      if N ≤ k.minFac*(k-1) then N - N/k else N - (N-1)/(k-1) := by
+  by_cases hcut : N ≤ k.minFac*(k-1)
+  · rw [if_pos hcut]
+    exact maxCard_eq_sub_div_of_le_minFac_mul hk hcut
+  · rw [if_neg hcut]
+    let l := k-1
+    let m := (N-1)/l
+    change r k N = N-m
+    have hl : 0 < l := by dsimp [l]; omega
+    have hProd : 0 < l.minFac*l := Nat.mul_pos (Nat.minFac_pos l) hl
+    have hLo : k.minFac*l < N := Nat.lt_of_not_ge hcut
+    have hHi : N ≤ l.minFac*l := hN
+    have hkm : k.minFac ≤ m := (Nat.le_div_iff_mul_le hl).2 (by omega)
+    have hml : m < l.minFac := (Nat.div_lt_iff_lt_mul hl).2 (by omega)
+    have hsub : m*l ≤ N-1 := Nat.div_mul_le_self _ _
+    have hnext : N-1 < (m+1)*l := (Nat.div_lt_iff_lt_mul hl).1 (Nat.lt_succ_self m)
+    exact maxCard_eq_band_pred_minFac hk hkm hml
+      (by change m*l < N; omega) (by change N ≤ (m+1)*l; omega)
+
+/-- When the modulus `k` loses its sharpness first, the first two
+lengths after the predecessor-modulus range have the same cardinality. -/
+theorem maxCard_eq_pred_minFac_successors {k : ℕ} (hk : 1 < k)
+    (hlt : k.minFac < (k-1).minFac) :
+    let T := (k-1).minFac*(k-1)
+    r k (T+1) = T+2-(k-1).minFac ∧ r k (T+2) = T+2-(k-1).minFac := by
+  let l := k-1
+  let p := l.minFac
+  let m := p-1
+  have hlt' : k.minFac < p := hlt
+  have hmK : k.minFac ≤ m := by dsimp [m]; omega
+  have hm : 2 ≤ m := ((Nat.minFac_prime (by omega : k ≠ 1)).two_le).trans hmK
+  have hGap : m < (k-1).minFac := by
+    change p-1 < p
+    omega
+  have hq : m+1=p := by dsimp [m]; omega
+  have hnot : ¬p.Coprime l := by
+    intro h
+    have he := Nat.eq_one_of_dvd_coprimes h (dvd_refl p) (Nat.minFac_dvd l)
+    omega
+  have hB := maxCard_eq_at_gap_one_endpoint (k := k) (m := m) hk hm hmK hGap
+  change r k ((m+1)*l+1) = (m+1)*l+1-m-(if (m+1).Coprime l then 1 else 0) at hB
+  rw [hq, if_neg hnot, Nat.sub_zero] at hB
+  have hC := maxCard_eq_after_gap_one_endpoint (k := k) (m := m) hk hm hmK hGap
+  change r k ((m+1)*l+2) = (m+1)*l+2-m-1 at hC
+  rw [hq] at hC
+  change r k (p*l+1) = p*l+2-p ∧ r k (p*l+2) = p*l+2-p
+  exact ⟨by omega, by omega⟩
+
+theorem maxCard_twenty_six_at_125 : r 26 125 = 121 := by
+  have h := maxCard_eq_to_pred_minFac_mul (k := 26) (N := 125) (by decide) (by norm_num)
+  norm_num at h
+  exact h
+
+theorem maxCard_twenty_six_at_126_127 : r 26 126 = 122 ∧ r 26 127 = 122 := by
+  have h := maxCard_eq_pred_minFac_successors (k := 26) (by decide) (by norm_num)
+  norm_num at h
+  exact h
+
+end Erdos142.ShortIntervals
+
+#print axioms Erdos142.ShortIntervals.maxCard_eq_band_pred_minFac
+#print axioms Erdos142.ShortIntervals.maxCard_eq_to_pred_minFac_mul
+#print axioms Erdos142.ShortIntervals.maxCard_eq_pred_minFac_successors
+#print axioms Erdos142.ShortIntervals.maxCard_twenty_six_at_125
+#print axioms Erdos142.ShortIntervals.maxCard_twenty_six_at_126_127
+
+/-
+After the predecessor modulus admits its first non-coprime step, a second
+nearby modulus can account exactly for the next band of interval lengths.
+-/
+
+namespace Erdos142.ShortIntervals
+
+open OMA.R_Erdos142_erdos_142_variants_lower_R3
+
+private theorem second_modulus_step_bound {k j m N : ℕ} (hm : 2 ≤ m)
+    (hGap : 2 ≤ k-j) (hN : N < 2*k+(m-1)*j) : N ≤ (m+1)*(k-1) := by
+  have hkj : k = j + (k-j) := (Nat.add_sub_of_le (by omega : j ≤ k)).symm
+  have hsplit : (m + 1) * k = 2*k + (m-1)*k := by
+    rw [← Nat.add_mul, show 2+(m-1)=m+1 by omega]
+  have hshift : (m - 1) * k = (m - 1) * j + (m - 1) * (k - j) := by
+    rw [← Nat.mul_add, ← hkj]
+  have hreserve : m ≤ (m - 1) * (k - j) := by
+    have hmul := Nat.mul_le_mul_left (m - 1) hGap
+    rw [Nat.mul_comm (m - 1) 2] at hmul
+    omega
+  have hstep_eq : (m + 1) * (k - 1) = (m + 1) * k - (m + 1) := by
+    rw [Nat.mul_sub, Nat.mul_one]
+  omega
+
+/-- The band immediately after the predecessor modulus first fails is
+determined by the next largest permissible gap, when that gap is close
+enough to the progression length. -/
+theorem maxCard_eq_next_pred_band {k j N : ℕ} (hk : 1 < k)
+    (hlt : k.minFac < (k-1).minFac) (hGap : 2 ≤ k-j) (hclose : k-j < j)
+    (hjMin : (k-1).minFac < j.minFac)
+    (hmax : ∀ x : ℕ, j < x → x ≤ k → x.minFac ≤ (k-1).minFac)
+    (hblocks : (k-1).minFac*k ≤ 2*k+((k-1).minFac-1)*j)
+    (hlo : (k-1).minFac*(k-1)+2 ≤ N) :
+    r k N = N-(k-1).minFac ↔ N < 2*k+((k-1).minFac-1)*j := by
+  let p := (k-1).minFac
+  change p*k ≤ 2*k+(p-1)*j at hblocks
+  change p*(k-1)+2 ≤ N at hlo
+  change r k N = N-p ↔ N < 2*k+(p-1)*j
+  have hp : 2 ≤ p := ((Nat.minFac_prime (by omega : k ≠ 1)).two_le).trans hlt.le
+  have hkj : k = j+(k-j) := (Nat.add_sub_of_le (by omega : j ≤ k)).symm
+  constructor
+  · intro hr
+    by_contra! hN
+    have hrough (x : ℕ) (hx : j < x) (hxk : x ≤ k) :
+        ∃ q : ℕ, 2 ≤ q ∧ q ≤ p ∧ q ∣ x :=
+      ⟨x.minFac, (Nat.minFac_prime (by omega : x ≠ 1)).two_le,
+        hmax x hx hxk, Nat.minFac_dvd x⟩
+    exact (ne_of_lt (maxCard_lt_of_gap_bound hk hp (hblocks.trans hN) hrough hN)) hr
+  · intro hN
+    have hsub := (maxCard_eq_pred_minFac_successors hk hlt).2
+    change r k (p*(k-1)+2) = p*(k-1)+2-p at hsub
+    have hpLE : p ≤ p*(k-1)+2 := by
+      have h := Nat.mul_le_mul_left p (show 1 ≤ k-1 by omega)
+      rw [Nat.mul_one] at h
+      omega
+    have hU := maxCard_deficiency_mono hk hlo
+    rw [hsub] at hU
+    refine le_antisymm (by omega) ?_
+    exact maxCard_lower_of_shifted_modulus hk (by omega) (by omega) hclose hkj
+      hjMin (second_modulus_step_bound hp hGap hN) hN
+
+/-- The first length beyond the second modulus band has one more omission. -/
+theorem maxCard_eq_at_next_pred_band_end {k j : ℕ} (hk : 1 < k)
+    (hlt : k.minFac < (k-1).minFac) (hGap : 2 ≤ k-j) (hclose : k-j < j)
+    (hjMin : (k-1).minFac < j.minFac)
+    (hmax : ∀ x : ℕ, j < x → x ≤ k → x.minFac ≤ (k-1).minFac)
+    (hblocks : (k-1).minFac*k ≤ 2*k+((k-1).minFac-1)*j) :
+    let B := 2*k+((k-1).minFac-1)*j
+    r k B = B-(k-1).minFac-1 := by
+  let p := (k-1).minFac
+  let B := 2*k+(p-1)*j
+  change p*k ≤ B at hblocks
+  change r k B = B-p-1
+  have hp : 3 ≤ p := by
+    have h := (Nat.minFac_prime (by omega : k ≠ 1)).two_le
+    change k.minFac < p at hlt
+    omega
+  have hEq : p*k = p*(k-1)+p := by
+    conv_lhs => rw [show k = k-1+1 by omega]
+    rw [Nat.mul_add, Nat.mul_one]
+  have hN : p*(k-1)+2 ≤ B-1 := by omega
+  have hNB : B-1 < 2*k+(p-1)*j := by change B-1 < B; omega
+  have hM := (maxCard_eq_next_pred_band hk hlt hGap hclose hjMin hmax hblocks hN).2 hNB
+  have hM' := r_mono hk (show B-1 ≤ B by omega)
+  rw [hM] at hM'
+  have hnot := (maxCard_eq_next_pred_band hk hlt hGap hclose hjMin hmax hblocks
+    (show p*(k-1)+2 ≤ B by omega)).not.2 (show ¬ B < 2*k+(p-1)*j by change ¬ B < B; omega)
+  have hdiv : p ≤ B/k := (Nat.le_div_iff_mul_le (by omega : 0 < k)).2 hblocks
+  have hU := (maxCard_le_sub_div hk B).trans (Nat.sub_le_sub_left hdiv B)
+  omega
+
+private theorem next_26_max (x : ℕ) (hx : 23 < x) (hx' : x ≤ 26) :
+    x.minFac ≤ (26-1).minFac := by
+  interval_cases x <;> norm_num
+
+theorem maxCard_twenty_six_127_to_143 {N : ℕ} (hlo : 127 ≤ N) (hhi : N ≤ 143) :
+    r 26 N = N-5 := by
+  have h := maxCard_eq_next_pred_band (k := 26) (j := 23) (N := N)
+    (by decide) (by norm_num) (by decide) (by decide) (by norm_num)
+    next_26_max (by norm_num)
+  norm_num at h
+  exact (h hlo).2 (by omega)
+
+theorem maxCard_twenty_six_at_144 : r 26 144 = 138 := by
+  have h := maxCard_eq_at_next_pred_band_end (k := 26) (j := 23)
+    (by decide) (by norm_num) (by decide) (by decide) (by norm_num) next_26_max (by norm_num)
+  norm_num at h
+  exact h
+
+end Erdos142.ShortIntervals
+
+#print axioms Erdos142.ShortIntervals.maxCard_eq_next_pred_band
+#print axioms Erdos142.ShortIntervals.maxCard_eq_at_next_pred_band_end
+#print axioms Erdos142.ShortIntervals.maxCard_twenty_six_127_to_143
+#print axioms Erdos142.ShortIntervals.maxCard_twenty_six_at_144
