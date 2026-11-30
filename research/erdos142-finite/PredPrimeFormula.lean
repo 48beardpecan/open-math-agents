@@ -1,4 +1,5 @@
 import OMAReductions.R_Erdos142_erdos_142_variants_lower_R3
+import Mathlib.NumberTheory.Wilson
 
 /-!
 # Exact finite progression-free numbers from nearby moduli
@@ -1171,3 +1172,142 @@ end Erdos142.ShortIntervals
 #print axioms Erdos142.ShortIntervals.maxCard_eq_at_next_pred_band_end
 #print axioms Erdos142.ShortIntervals.maxCard_twenty_six_127_to_143
 #print axioms Erdos142.ShortIntervals.maxCard_twenty_six_at_144
+
+namespace Erdos142.ShortIntervals
+
+open OMA.R_Erdos142_erdos_142_variants_lower_R3
+
+/-- When the predecessor is composite and the next odd candidate `k-3`
+admits every step through `p = minFac (k-1)`, that candidate determines the
+entire next band. Compositeness ensures enough complete blocks at its endpoint. -/
+theorem maxCard_eq_next_pred_band_of_sub_three {k : ℕ} (hk : 1 < k)
+    (hlt : k.minFac < (k-1).minFac) (hcomp : ¬ (k-1).Prime)
+    (hrough : (k-1).minFac < (k-3).minFac) :
+    let p := (k-1).minFac
+    let B := 2*k+(p-1)*(k-3)
+    (∀ N, p*(k-1)+2 ≤ N → (r k N = N-p ↔ N < B)) ∧ r k B = B-p-1 := by
+  let l := k-1
+  let p := l.minFac
+  let j := k-3
+  change (∀ N, p*l+2 ≤ N → (r k N = N-p ↔ N < 2*k+(p-1)*j)) ∧
+    r k (2*k+(p-1)*j) = (2*k+(p-1)*j)-p-1
+  have hl : 0 < l := by dsimp [l]; omega
+  have hkp : 2 ≤ k.minFac := (Nat.minFac_prime (by omega : k ≠ 1)).two_le
+  have hlt' : k.minFac < p := hlt
+  have hp : 3 ≤ p := by omega
+  have hsquare : p*p ≤ l := by
+    have := Nat.minFac_sq_le_self hl hcomp
+    simpa only [pow_two] using this
+  have hp3 : 3*p ≤ p*p := Nat.mul_le_mul_right p hp
+  have hkTen : 10 ≤ k := by dsimp [l] at hsquare; omega
+  have hkj : k = j+3 := by dsimp [j]; omega
+  have hclose : k-j < j := by dsimp [j]; omega
+  have hgap : 2 ≤ k-j := by dsimp [j]; omega
+  have hEven : k % 2 = 0 := by
+    by_contra! hOdd
+    have hd : 2 ∣ l := Nat.dvd_of_mod_eq_zero (by dsimp [l]; omega)
+    have h2 : p ≤ 2 := Nat.minFac_le_of_dvd (by decide) hd
+    omega
+  have hmax (x : ℕ) (hx : j < x) (hx' : x ≤ k) : x.minFac ≤ p := by
+    have hc : x = k-2 ∨ x = k-1 ∨ x = k := by dsimp [j] at hx; omega
+    rcases hc with he | he | he
+    · rw [he]
+      have hd : 2 ∣ k-2 := Nat.dvd_of_mod_eq_zero (by omega)
+      exact (Nat.minFac_le_of_dvd (by decide) hd).trans (by omega)
+    · rw [he]
+    · rw [he]
+      exact hlt'.le
+  have hpk : p*k ≤ 2*k+(p-1)*j := by
+    have hE : (p-1)*k = (p-1)*j+3*(p-1) := by
+      rw [hkj, Nat.mul_add, Nat.mul_comm (p-1) 3]
+    have hP : p*k = (p-1)*k+k := calc
+      p*k = ((p-1)+1)*k := by rw [Nat.sub_add_cancel (by omega : 1 ≤ p)]
+      _ = _ := by rw [Nat.add_mul, Nat.one_mul]
+    omega
+  exact ⟨fun N hN => maxCard_eq_next_pred_band hk hlt hgap hclose hrough hmax hpk hN,
+    maxCard_eq_at_next_pred_band_end hk hlt hgap hclose hrough hmax hpk⟩
+
+end Erdos142.ShortIntervals
+
+#print axioms Erdos142.ShortIntervals.maxCard_eq_next_pred_band_of_sub_three
+
+namespace Erdos142.ShortIntervals
+
+/-- Each odd prime occurs as the predecessor's least prime factor in
+arbitrarily large examples where the second modulus band applies. -/
+theorem exists_large_sub_three_example {p : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p)
+    (L : ℕ) : ∃ k > L, k.minFac = 2 ∧ (k-1).minFac = p ∧
+      ¬(k-1).Prime ∧ p < (k-3).minFac := by
+  let F := (p-1).factorial
+  let a := 1+(L+1)*p
+  let t := F*a
+  let k := t+2
+  let l := t+1
+  let j := t-1
+  have hF : 0 < F := Nat.factorial_pos _
+  have hat : a ≤ t := by
+    have hm := Nat.mul_le_mul_right a (show 1 ≤ F by omega)
+    simpa only [Nat.one_mul] using hm
+  have hpa : p < a := by
+    have hm := Nat.mul_le_mul_right p (show 1 ≤ L+1 by omega)
+    rw [Nat.one_mul] at hm
+    dsimp [a]
+    omega
+  have hLa : L < a := by
+    have hm := Nat.mul_le_mul_left (L+1) (show 1 ≤ p by omega)
+    rw [Nat.mul_one] at hm
+    dsimp [a]
+    omega
+  have hF2 : 2 ∣ F := Nat.dvd_factorial (by decide) (by omega)
+  have hTwo : 2 ∣ k := Nat.dvd_add (hF2.mul_right a) (dvd_refl 2)
+  have hkMin : k.minFac = 2 := le_antisymm
+    (Nat.minFac_le_of_dvd (by decide) hTwo)
+    (Nat.minFac_prime (by dsimp [k]; omega)).two_le
+  have hpl : p ∣ l := by
+    let : Fact p.Prime := ⟨hp⟩
+    have hFz : (F : ZMod p) = -1 := ZMod.wilsons_lemma p
+    have hAz : (a : ZMod p) = 1 := by
+      dsimp [a]
+      push_cast
+      simp
+    apply (ZMod.natCast_eq_zero_iff l p).mp
+    change ((F*a+1 : ℕ) : ZMod p) = 0
+    push_cast
+    rw [hFz, hAz]
+    simp
+  have hlMin : l.minFac = p := by
+    apply le_antisymm (Nat.minFac_le_of_dvd hp.two_le hpl)
+    by_contra! h
+    have hq : Nat.Prime l.minFac := Nat.minFac_prime (by dsimp [l]; omega)
+    have hd : l.minFac ∣ F := Nat.dvd_factorial hq.pos (by omega)
+    have hD : l.minFac ∣ 1 :=
+      (Nat.dvd_add_right (hd.mul_right a)).mp (Nat.minFac_dvd l)
+    exact hq.not_dvd_one hD
+  have hlComp : ¬l.Prime := by
+    intro h
+    have he := (Nat.prime_dvd_prime_iff_eq hp h).mp hpl
+    dsimp [l] at he
+    omega
+  have hjMin : p < j.minFac := by
+    by_contra! h
+    have hq : Nat.Prime j.minFac := Nat.minFac_prime (by dsimp [j]; omega)
+    rcases lt_or_eq_of_le h with hlt | heq
+    · have hd : j.minFac ∣ F := Nat.dvd_factorial hq.pos (by omega)
+      have he : t = j+1 := by dsimp [j]; omega
+      have ht : j.minFac ∣ t := hd.mul_right a
+      rw [he] at ht
+      exact hq.not_dvd_one ((Nat.dvd_add_right (Nat.minFac_dvd j)).mp ht)
+    · have hj : p ∣ j := heq ▸ Nat.minFac_dvd j
+      have he : l = j+2 := by dsimp [l, j]; omega
+      rw [he] at hpl
+      have h2 : p ∣ 2 := (Nat.dvd_add_right hj).mp hpl
+      exact (by omega : ¬ p ≤ 2) (Nat.le_of_dvd (by decide) h2)
+  have hkl : k-1 = l := by rfl
+  have hkj : k-3 = j := by dsimp [k, j]; omega
+  refine ⟨k, by dsimp [k]; omega, hkMin, ?_⟩
+  rw [hkl, hkj]
+  exact ⟨hlMin, hlComp, hjMin⟩
+
+end Erdos142.ShortIntervals
+
+#print axioms Erdos142.ShortIntervals.exists_large_sub_three_example
